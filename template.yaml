@@ -1,0 +1,130 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Transform: AWS::Serverless-2016-10-31
+Description: Claw TMview Live Data Bridge (AWS Lambda + API Gateway HTTP API v2.0)
+
+Parameters:
+  ProxySecretArn:
+    Type: String
+    Description: >
+      ARN of the AWS Secrets Manager secret storing JSON {"PROXY_URLS": "..."}.
+      Keeps proxy credentials out of template parameters, CLI history, and Lambda console env vars.
+  ProxyRotationStrategy:
+    Type: String
+    Default: round_robin
+    AllowedValues:
+      - round_robin
+      - random
+  IpEchoUrl:
+    Type: String
+    Default: https://api.ipify.org?format=json
+  LogLevel:
+    Type: String
+    Default: INFO
+    AllowedValues:
+      - DEBUG
+      - INFO
+      - WARNING
+      - ERROR
+  EnableReservedConcurrency:
+    Type: String
+    Default: "false"
+    AllowedValues:
+      - "true"
+      - "false"
+    Description: >
+      Set true only when the AWS account concurrency quota allows reserved concurrency.
+      When false, ReservedConcurrentExecutions is omitted (never set to 0).
+  ReservedConcurrency:
+    Type: Number
+    Default: 2
+    MinValue: 1
+    MaxValue: 10
+    Description: Conservative Lambda reserved concurrency cap when enabled.
+
+Conditions:
+  UseReservedConcurrency: !Equals [!Ref EnableReservedConcurrency, "true"]
+
+Globals:
+  Function:
+    Runtime: python3.12
+    Architectures:
+      - x86_64
+    MemorySize: 256
+    Timeout: 30
+
+Resources:
+  TMviewHttpApi:
+    Type: AWS::Serverless::HttpApi
+    Properties:
+      StageName: $default
+      DefaultRouteSettings:
+        ThrottlingBurstLimit: 10
+        ThrottlingRateLimit: 5
+
+  TMviewBridgeLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub /aws/lambda/${AWS::StackName}-bridge
+      RetentionInDays: 14
+
+  TMviewBridgeFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: !Sub ${AWS::StackName}-bridge
+      CodeUri: dist/tmview-bridge.zip
+      Handler: src.handler.lambda_handler
+      ReservedConcurrentExecutions: !If
+        - UseReservedConcurrency
+        - !Ref ReservedConcurrency
+        - !Ref AWS::NoValue
+      LoggingConfig:
+        LogGroup: !Ref TMviewBridgeLogGroup
+      Policies:
+        - Statement:
+            - Effect: Allow
+              Action:
+                - logs:CreateLogStream
+                - logs:PutLogEvents
+              Resource: !Sub ${TMviewBridgeLogGroup.Arn}:*
+            - Effect: Allow
+              Action:
+                - secretsmanager:GetSecretValue
+              Resource: !Ref ProxySecretArn
+      Environment:
+        Variables:
+          PROXY_SECRET_ARN: !Ref ProxySecretArn
+          PROXY_ROTATION_STRATEGY: !Ref ProxyRotationStrategy
+          IP_ECHO_URL: !Ref IpEchoUrl
+          TMVIEW_SEARCH_URL: https://www.tmdn.org/tmview/api/search/results?translate=true
+          TMVIEW_SOURCE_URL_BASE: https://www.tmdn.org/tmdsview-cdc/trademark/data
+          TMVIEW_PAGE_SIZE: "30"
+          TMVIEW_MAX_QUERY_LENGTH: "200"
+          TMVIEW_REQUEST_DELAY_SECONDS: "0.2"
+          HTTP_CONNECT_TIMEOUT: "2.0"
+          HTTP_READ_TIMEOUT: "5.0"
+          HTTP_MAX_RETRIES: "1"
+          LOG_LEVEL: !Ref LogLevel
+      Events:
+        SearchRoute:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref TMviewHttpApi
+            Path: /search
+            Method: GET
+        HealthRoute:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref TMviewHttpApi
+            Path: /health
+            Method: GET
+
+Outputs:
+  ApiBaseUrl:
+    Description: Public HTTPS base URL for the API Gateway HTTP API
+    Value: !Sub https://${TMviewHttpApi}.execute-api.${AWS::Region}.amazonaws.com
+  SearchEndpoint:
+    Description: Example GET /search endpoint URL
+    Value: !Sub https://${TMviewHttpApi}.execute-api.${AWS::Region}.amazonaws.com/search?q=nike
+  HealthEndpoint:
+    Description: GET /health endpoint URL
+    Value: !Sub https://${TMviewHttpApi}.execute-api.${AWS::Region}.amazonaws.com/health

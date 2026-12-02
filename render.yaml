@@ -1,0 +1,35 @@
+services:
+  - type: web
+    name: claw-tmview-bridge
+    runtime: python
+    plan: free
+    buildCommand: pip install -r requirements-render.txt
+    startCommand: uvicorn src.app:app --host 0.0.0.0 --port $PORT --workers 1 --limit-concurrency 10
+    healthCheckPath: /health
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.12.8
+      - key: PROXY_URLS
+        sync: false
+      - key: PROXY_ROTATION_STRATEGY
+        value: round_robin
+      - key: TMVIEW_SEARCH_URL
+        value: https://www.tmdn.org/tmview/api/search/results?translate=true
+      - key: TMVIEW_SOURCE_URL_BASE
+        value: https://www.tmdn.org/tmdsview-cdc/trademark/data
+      - key: TMVIEW_PAGE_SIZE
+        value: "30"
+      - key: TMVIEW_MAX_QUERY_LENGTH
+        value: "200"
+      - key: TMVIEW_REQUEST_DELAY_SECONDS
+        value: "0.3"
+      - key: HTTP_CONNECT_TIMEOUT
+        value: "3.0"
+      - key: HTTP_READ_TIMEOUT
+        value: "7.0"
+      - key: HTTP_MAX_RETRIES
+        value: "1"
+      - key: IP_ECHO_URL
+        value: https://api.ipify.org?format=json
+      - key: LOG_LEVEL
+        value: INFO

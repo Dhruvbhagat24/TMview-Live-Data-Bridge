@@ -1,0 +1,22 @@
+# Exclude secrets, tests, docs, local venvs, and assessment PDFs from SAM packaging
+.env
+.env.*
+.venv/
+venv/
+env/
+.git/
+.pytest_cache/
+.ruff_cache/
+.aws-sam/
+tests/
+docs/
+scripts/
+dist/
+build/
+__pycache__/
+*.pyc
+*.pdf
+*.md
+*.har
+requirements-dev.txt
+samconfig.toml
