@@ -3,7 +3,7 @@
 **Target Website:** `https://www.tmdn.org/tmview/`  
 **Upstream Contract Status:** `BROWSER VERIFIED` & `PYTHON VERIFIED`  
 **Proxy & Rotation Status:** `PROXY VERIFIED` (two Webshare datacenter proxies, round-robin verified live)  
-**Cloud Deployment Status:** `PENDING` (SAM template & zip package ready; AWS credentials/SAM CLI needed for deploy)
+**Cloud Deployment Status:** `CLOUD VERIFIED` on Render (`https://tmview-live-data-bridge-e9rf.onrender.com`); AWS deployment `BLOCKED BY ACCOUNT ACTIVATION`
 
 ---
 
@@ -119,7 +119,7 @@ Executed via `lambda_handler` (`GET /search?q=nike` and `GET /search?q=nike&page
 | `chrome_devtools` MCP could not attach (`DevToolsActivePort` ENOENT) | Resolved | Captured exact XHR request/response manually in Chrome DevTools. |
 | Raw `requests.Session().get('https://www.tmdn.org/robots.txt')` via proxy closed connection (`RemoteDisconnected`) | Observed | Single bare `GET /robots.txt` closed by remote/proxy; `TMviewAdapter` with browser-like headers + `HttpClient` (`max_retries=1`) succeeded cleanly on `POST /tmview/api/search/results?translate=true`. |
 | `scripts/package_lambda.py` initially flagged `certifi/tests/__init__.py` | Resolved | Scoped exclusion check to top-level paths (`tests`, `docs`, `scripts`, `.env*`, `*.pdf`). |
-| AWS deployment blocked locally (`InvalidClientTokenId` on `aws sts`, `sam` CLI not installed) | Open (`PENDING`) | Created `template.yaml`, `.samignore`, and `dist/tmview-bridge.zip`; awaiting valid AWS credentials / SAM CLI and user approval. |
+| AWS Lambda & CloudFormation deployment | **BLOCKED BY ACCOUNT ACTIVATION** | `aws sts` and `sam validate --lint` passed, but AWS Lambda/CloudFormation returned `SubscriptionRequiredException` / `OptInRequired`. Render deployed instead. |
 
 ---
 
@@ -128,7 +128,8 @@ Executed via `lambda_handler` (`GET /search?q=nike` and `GET /search?q=nike&page
 | Component | Status | Notes |
 |---|---|---|
 | Target search endpoint, payloads, pagination & schema | **BROWSER VERIFIED** | Verified via Chrome DevTools capture |
-| Adapter, proxy manager, `/health`, Lambda handler | **OFFLINE TESTED** | 82 mocked `pytest` tests passing |
+| Adapter, proxy manager, `/health`, Lambda & FastAPI wrappers | **OFFLINE TESTED** | 90 mocked `pytest` tests passing |
 | Live Python TMview search, field mapping & pagination | **PYTHON VERIFIED** | Verified live for `"nike"` pages 1 & 2 |
 | Live proxy routing, paired egress & round-robin rotation | **PROXY VERIFIED** | Verified live across `45.38.107.97` & `198.23.243.226` |
-| AWS Lambda + API Gateway HTTP API v2.0 deployment | **PENDING** | Blocked on valid AWS credentials / SAM CLI & deploy approval |
+| Render cloud endpoints (`/livez`, `/health`, `/search` p1 & p2) | **CLOUD VERIFIED** | Verified on `https://tmview-live-data-bridge-e9rf.onrender.com` from user-captured responses |
+| AWS Lambda + API Gateway HTTP API v2.0 deployment | **BLOCKED BY ACCOUNT ACTIVATION** | `SubscriptionRequiredException` / `OptInRequired` on AWS account |
