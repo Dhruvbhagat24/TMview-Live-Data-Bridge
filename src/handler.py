@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import logging
+import threading
 import time
 from dataclasses import replace
 from typing import Any
@@ -23,6 +24,7 @@ from src.services.proxy import ProxyManager, fetch_egress_ip
 logger = logging.getLogger(__name__)
 
 _PROXY_MANAGER_CACHE: dict[tuple[tuple[str, ...], str], ProxyManager] = {}
+_PROXY_MANAGER_LOCK = threading.Lock()
 
 
 def _configure_logging(level_name: str) -> None:
@@ -39,11 +41,12 @@ def _configure_logging(level_name: str) -> None:
 
 def _get_proxy_manager(config: AppConfig) -> ProxyManager:
     cache_key = (config.proxy_urls, config.proxy_rotation_strategy)
-    manager = _PROXY_MANAGER_CACHE.get(cache_key)
-    if manager is None:
-        manager = ProxyManager.from_config(config)
-        _PROXY_MANAGER_CACHE[cache_key] = manager
-    return manager
+    with _PROXY_MANAGER_LOCK:
+        manager = _PROXY_MANAGER_CACHE.get(cache_key)
+        if manager is None:
+            manager = ProxyManager.from_config(config)
+            _PROXY_MANAGER_CACHE[cache_key] = manager
+        return manager
 
 
 def _json_response(

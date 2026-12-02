@@ -115,7 +115,7 @@ Run the FastAPI server locally (with `.env` or `$env:PROXY_URLS` configured):
    - **Plan:** `Free` (`$0/month`; note free instances spin down after ~15 minutes of inactivity and incur a ~30–60s cold start on the next request)
    - **Build Command:** `pip install -r requirements-render.txt`
    - **Start Command:** `uvicorn src.app:app --host 0.0.0.0 --port $PORT --workers 1 --limit-concurrency 10`
-   - **Health Check Path:** `/health`
+   - **Health Check Path:** `/livez` (internal liveness probe returning `200` `{"status":"live"}` with zero proxy or TMview calls, leaving the assignment's `GET /health` endpoint unchanged)
 4. Add private **Environment Variables** in Render Dashboard (never commit credentials):
    - `PROXY_URLS` (your rotated Webshare proxy URLs, comma-separated)
    - `PROXY_ROTATION_STRATEGY=round_robin`
@@ -128,6 +128,7 @@ Run the FastAPI server locally (with `.env` or `$env:PROXY_URLS` configured):
    - `HTTP_READ_TIMEOUT=7.0`
    - `HTTP_MAX_RETRIES=1`
    - `IP_ECHO_URL=https://api.ipify.org?format=json`
+   - `SEARCH_RATE_LIMIT_PER_MINUTE=12` (conservative `/search` sliding-window limit)
    - `LOG_LEVEL=INFO`
 
 ---

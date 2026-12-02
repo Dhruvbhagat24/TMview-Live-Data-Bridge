@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+import threading
 import time
 from collections.abc import Callable
 from typing import Any
@@ -63,6 +64,7 @@ class HttpClient:
         self._session.trust_env = False
         self._sleep = sleep_fn
         self._has_sent_request = False
+        self._state_lock = threading.Lock()
 
     def request_json(
         self,
@@ -85,9 +87,11 @@ class HttpClient:
         total_attempts = 1 + self._max_retries
 
         for attempt in range(1, total_attempts + 1):
-            if self._has_sent_request and self._request_delay_seconds > 0:
+            with self._state_lock:
+                should_delay = self._has_sent_request and self._request_delay_seconds > 0
+                self._has_sent_request = True
+            if should_delay:
                 self._sleep(self._request_delay_seconds)
-            self._has_sent_request = True
 
             try:
                 response = self._session.request(

@@ -4,12 +4,14 @@ from __future__ import annotations
 
 import json
 import os
+import threading
 from dataclasses import dataclass, field
 from urllib.parse import urlsplit, urlunsplit
 
 from src.exceptions import ConfigurationError
 
 _SECRET_CACHE: dict[str, tuple[str, ...]] = {}
+_SECRET_CACHE_LOCK = threading.Lock()
 
 DEFAULT_TMVIEW_SEARCH_URL = "https://www.tmdn.org/tmview/api/search/results?translate=true"
 DEFAULT_TMVIEW_SOURCE_URL_BASE = "https://www.tmdn.org/tmdsview-cdc/trademark/data"
@@ -94,9 +96,10 @@ def _parse_proxy_urls(
 
 def _load_proxies_from_secrets_manager(secret_id: str) -> tuple[str, ...]:
     """Fetch and validate proxy URLs from AWS Secrets Manager without caching credentials in logs."""
-    cached = _SECRET_CACHE.get(secret_id)
-    if cached is not None:
-        return cached
+    with _SECRET_CACHE_LOCK:
+        cached = _SECRET_CACHE.get(secret_id)
+        if cached is not None:
+            return cached
 
     try:
         import boto3  # Available natively in the AWS Lambda Python runtime.
@@ -134,7 +137,8 @@ def _load_proxies_from_secrets_manager(secret_id: str) -> tuple[str, ...]:
 
     if not proxies:
         raise ConfigurationError("Secrets Manager secret did not contain any proxy URLs.")
-    _SECRET_CACHE[secret_id] = proxies
+    with _SECRET_CACHE_LOCK:
+        _SECRET_CACHE[secret_id] = proxies
     return proxies
 
 
