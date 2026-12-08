@@ -109,7 +109,17 @@ def _load_proxies_from_secrets_manager(secret_id: str) -> tuple[str, ...]:
         ) from exc
 
     try:
-        client = boto3.client("secretsmanager")
+        try:
+            from botocore.config import Config as BotoConfig
+
+            sm_config = BotoConfig(
+                connect_timeout=1.5,
+                read_timeout=1.5,
+                retries={"total_max_attempts": 1, "mode": "standard"},
+            )
+            client = boto3.client("secretsmanager", config=sm_config)
+        except ImportError:
+            client = boto3.client("secretsmanager")
         response = client.get_secret_value(SecretId=secret_id)
     except Exception as exc:
         raise ConfigurationError(
@@ -168,6 +178,7 @@ class AppConfig:
     request_delay_seconds: float = 0.3
     connect_timeout: float = 3.0
     read_timeout: float = 7.0
+    total_budget_seconds: float = 24.0
     max_retries: int = 1
     proxy_urls: tuple[str, ...] = field(default=(), repr=False)
     proxy_rotation_strategy: str = "round_robin"
@@ -186,6 +197,7 @@ class AppConfig:
             f"request_delay_seconds={self.request_delay_seconds!r}, "
             f"connect_timeout={self.connect_timeout!r}, "
             f"read_timeout={self.read_timeout!r}, "
+            f"total_budget_seconds={self.total_budget_seconds!r}, "
             f"max_retries={self.max_retries!r}, "
             f"proxy_urls={redacted_proxies!r}, "
             f"proxy_rotation_strategy={self.proxy_rotation_strategy!r}, "
@@ -242,6 +254,9 @@ class AppConfig:
             ),
             read_timeout=_parse_positive_float(
                 os.getenv("HTTP_READ_TIMEOUT"), 7.0, "HTTP_READ_TIMEOUT"
+            ),
+            total_budget_seconds=_parse_positive_float(
+                os.getenv("HTTP_TOTAL_BUDGET_SECONDS"), 24.0, "HTTP_TOTAL_BUDGET_SECONDS"
             ),
             max_retries=_parse_non_negative_int(
                 os.getenv("HTTP_MAX_RETRIES"), 1, "HTTP_MAX_RETRIES"

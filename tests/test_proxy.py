@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import sys
+import time
 from types import SimpleNamespace
 from unittest.mock import MagicMock
 
@@ -17,6 +18,7 @@ from src.exceptions import (
     UpstreamAccessDeniedError,
     UpstreamRateLimitError,
     UpstreamResponseError,
+    UpstreamTimeoutError,
 )
 from src.handler import handle_request
 from src.services.http_client import HttpClient
@@ -247,3 +249,27 @@ def test_app_config_loads_proxies_from_secrets_manager(
     assert "smuser" not in repr(config)
     assert "smpass" not in repr(config)
     mock_sm_client.get_secret_value.assert_called_once_with(SecretId=secret_arn)
+
+
+def test_http_client_deadline_aware_aborts_retry_when_budget_low() -> None:
+    session = MagicMock(spec=requests.Session)
+    session.request.side_effect = requests.exceptions.Timeout("slow upstream")
+    client = HttpClient(
+        connect_timeout=2.0,
+        read_timeout=4.5,
+        max_retries=2,
+        request_delay_seconds=0.5,
+        session=session,
+        sleep_fn=lambda _: None,
+    )
+    # Only 1.2s remaining: enough for 1 clamped attempt, not enough for retry delay + attempt.
+    with pytest.raises(UpstreamTimeoutError):
+        client.request_json(
+            "POST",
+            "https://www.tmdn.org/tmview/api/search/results",
+            proxy_url="http://proxy.example.com:8080",
+            deadline_monotonic=time.monotonic() + 1.2,
+        )
+    assert session.request.call_count == 1
+    sent_timeout = session.request.call_args.kwargs["timeout"]
+    assert sent_timeout[0] <= 2.0 and sent_timeout[1] <= 4.5

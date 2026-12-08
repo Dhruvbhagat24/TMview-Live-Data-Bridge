@@ -58,8 +58,8 @@ Resources:
     Properties:
       StageName: $default
       DefaultRouteSettings:
-        ThrottlingBurstLimit: 10
-        ThrottlingRateLimit: 5
+        ThrottlingBurstLimit: 2
+        ThrottlingRateLimit: 1
 
   TMviewBridgeLogGroup:
     Type: AWS::Logs::LogGroup
@@ -101,7 +101,8 @@ Resources:
           TMVIEW_MAX_QUERY_LENGTH: "200"
           TMVIEW_REQUEST_DELAY_SECONDS: "0.2"
           HTTP_CONNECT_TIMEOUT: "2.0"
-          HTTP_READ_TIMEOUT: "5.0"
+          HTTP_READ_TIMEOUT: "4.5"
+          HTTP_TOTAL_BUDGET_SECONDS: "24.0"
           HTTP_MAX_RETRIES: "1"
           LOG_LEVEL: !Ref LogLevel
       Events:

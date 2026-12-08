@@ -97,6 +97,8 @@ def fetch_egress_ip(
     http_client: HttpClient,
     ip_echo_url: str,
     route: ProxyRoute,
+    *,
+    deadline_monotonic: float | None = None,
 ) -> str:
     """Query the IP-echo service via the selected proxy route and validate IPv4/IPv6."""
     payload = http_client.request_json(
@@ -104,6 +106,7 @@ def fetch_egress_ip(
         ip_echo_url,
         proxy_url=route.url,
         require_proxy=True,
+        deadline_monotonic=deadline_monotonic,
     )
     raw_ip = payload.get("ip")
     if not isinstance(raw_ip, str) or not raw_ip.strip():

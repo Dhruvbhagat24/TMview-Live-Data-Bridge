@@ -75,6 +75,7 @@ class HttpClient:
         json_body: dict[str, Any] | None = None,
         headers: dict[str, str] | None = None,
         require_proxy: bool = True,
+        deadline_monotonic: float | None = None,
     ) -> dict[str, Any]:
         """Execute an HTTP request and return a validated JSON object."""
         if require_proxy and not proxy_url:
@@ -87,11 +88,36 @@ class HttpClient:
         total_attempts = 1 + self._max_retries
 
         for attempt in range(1, total_attempts + 1):
+            if deadline_monotonic is not None:
+                remaining = deadline_monotonic - time.monotonic()
+                if remaining < 1.0:
+                    raise UpstreamTimeoutError(
+                        "Execution time budget exhausted before upstream request."
+                    )
+
             with self._state_lock:
                 should_delay = self._has_sent_request and self._request_delay_seconds > 0
                 self._has_sent_request = True
             if should_delay:
+                if deadline_monotonic is not None and (
+                    deadline_monotonic - time.monotonic()
+                    <= self._request_delay_seconds + 1.0
+                ):
+                    raise UpstreamTimeoutError(
+                        "Insufficient time budget remaining for retry delay."
+                    )
                 self._sleep(self._request_delay_seconds)
+
+            connect_timeout = self._connect_timeout
+            read_timeout = self._read_timeout
+            if deadline_monotonic is not None:
+                remaining = deadline_monotonic - time.monotonic()
+                if remaining < 1.0:
+                    raise UpstreamTimeoutError(
+                        "Execution time budget exhausted before upstream request."
+                    )
+                connect_timeout = min(connect_timeout, max(0.5, remaining * 0.4))
+                read_timeout = min(read_timeout, max(0.5, remaining - connect_timeout))
 
             try:
                 response = self._session.request(
@@ -100,7 +126,7 @@ class HttpClient:
                     json=json_body,
                     headers=headers,
                     proxies=proxies,
-                    timeout=(self._connect_timeout, self._read_timeout),
+                    timeout=(connect_timeout, read_timeout),
                     verify=True,
                     allow_redirects=False,
                 )

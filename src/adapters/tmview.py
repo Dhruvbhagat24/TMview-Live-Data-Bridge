@@ -256,6 +256,7 @@ class TMviewAdapter(TrademarkSearchAdapter):
         *,
         proxy_url: str | None = None,
         egress_ip: str = "",
+        deadline_monotonic: float | None = None,
     ) -> SearchResponse:
         """Execute a live paginated search against TMview via the configured proxy."""
         cleaned_query, validated_page = validate_search_input(
@@ -275,6 +276,7 @@ class TMviewAdapter(TrademarkSearchAdapter):
             json_body=payload,
             headers=build_search_headers(),
             require_proxy=True,
+            deadline_monotonic=deadline_monotonic,
         )
         return transform_search_response(
             raw_response,

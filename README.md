@@ -42,12 +42,12 @@ Illustrative single-record excerpt (organizational applicant, page 1 first recor
 
 | Area | Status | Notes |
 |---|---|---|
-| Offline Unit & Integration Suite | **OFFLINE TESTED: PASSED** | 90 `pytest` tests, Ruff lint, and `compileall` syntax checks |
+| Offline Unit & Integration Suite | **OFFLINE TESTED: PASSED** | 91 `pytest` tests, Ruff lint, and `compileall` syntax checks |
 | TMview Endpoint & Payload Discovery | **BROWSER VERIFIED: PASSED** | Chrome DevTools Network capture (`POST /tmview/api/search/results?translate=true`) |
 | Proxy Exit IPs & Round-Robin Rotation | **PROXY VERIFIED: PASSED** | Two Webshare proxies (`45.38.107.97`, `198.23.243.226`) |
 | Python Adapter & Pagination | **PYTHON VERIFIED: PASSED** | Live `TMviewAdapter` and `lambda_handler` verified on pages 1 & 2 |
-| Public Cloud Deployment (Render) | **CLOUD VERIFIED: PASSED** | Based on actual user-captured live responses on `tmview-live-data-bridge-e9rf.onrender.com` |
-| AWS Lambda & API Gateway Deploy | **AWS DEPLOYMENT: BLOCKED BY ACCOUNT ACTIVATION** | SAM template & Python 3.12 zip validated; AWS account returned `SubscriptionRequiredException` / `OptInRequired` |
+| Public Cloud Deployment (Render, Dec 2, 2026) | **CLOUD VERIFIED: PASSED** | Original assessment deployment (`tmview-live-data-bridge-e9rf.onrender.com`) |
+| AWS Lambda + API Gateway (Dec 8, 2026) | **CLOUD VERIFIED: PASSED** | Additional post-assessment deployment (`m095jc12af.execute-api.ap-southeast-2.amazonaws.com`) |
 
 ---
 
@@ -56,9 +56,13 @@ Illustrative single-record excerpt (organizational applicant, page 1 first recor
 ```mermaid
 flowchart LR
     Client["API Client"] --> Render["Render Web Service (FastAPI + Uvicorn, src/app.py)"]
+    Client --> APIGW["AWS API Gateway HTTP API v2.0 (m095jc12af)"]
     Render --> Handler["Shared Handler (src/handler.py)"]
+    APIGW --> Handler
     Handler --> ProxyMgr["ProxyManager (src/services/proxy.py)"]
     Handler --> Adapter["TMviewAdapter (src/adapters/tmview.py)"]
+    Handler --> Secrets["AWS Secrets Manager (claw-tmview/proxies)"]
+    Handler --> CW["CloudWatch Logs (14-day retention)"]
     Adapter --> Http["HttpClient (src/services/http_client.py)"]
     ProxyMgr --> Http
     Http -->|"Selected proxy route (TLS verified)"| Proxy["Webshare Outbound Proxies"]
@@ -128,9 +132,27 @@ python -m venv .venv
 
 ---
 
-## AWS Fallback Status
+## AWS Additional Post-Assessment Deployment (`ap-southeast-2`, December 8, 2026)
 
-The AWS SAM template ([template.yaml](file:///c:/Users/dhruv/MYPROJECTS/TMview/template.yaml)), Secrets Manager integration (`PROXY_SECRET_ARN`), and Python 3.12 Linux deployment package ([scripts/package_lambda.py](file:///c:/Users/dhruv/MYPROJECTS/TMview/scripts/package_lambda.py)) passed `sam validate --lint`. However, `aws lambda` and `aws cloudformation` calls failed due to account-level `SubscriptionRequiredException` / `OptInRequired` errors, so Render was selected under the assignment's explicit *"any cloud is OK"* allowance.
+> **Distinction:** The **original four-hour assessment submission** (December 2, 2026) is deployed on **Render** (`https://tmview-live-data-bridge-e9rf.onrender.com`) and remains live and unchanged. After activating a new AWS account (`262784809868`, `claw-new` profile, `FREE` plan with `$100.00 USD` credits), the **AWS Lambda + API Gateway HTTP API v2.0** deployment was completed on **December 8, 2026** as an additional post-assessment deployment.
+
+- **CloudFormation Stack:** `claw-tmview-bridge` (`CREATE_COMPLETE` in `ap-southeast-2`)
+- **Public Base URL:** `https://m095jc12af.execute-api.ap-southeast-2.amazonaws.com`
+- **Public `/health` URL:** `https://m095jc12af.execute-api.ap-southeast-2.amazonaws.com/health`
+- **Public `/search` URLs:**
+  - `https://m095jc12af.execute-api.ap-southeast-2.amazonaws.com/search?q=nike&page=1`
+  - `https://m095jc12af.execute-api.ap-southeast-2.amazonaws.com/search?q=nike&page=2`
+- **Lambda Configuration:** `claw-tmview-bridge-bridge` (`python3.12`, `x86_64`, `256 MB`, `30s` timeout, `src.handler.lambda_handler`, prebuilt `dist/tmview-bridge.zip`, `EnableReservedConcurrency: "false"` so `ReservedConcurrentExecutions` is omitted within the 10-concurrency account quota).
+- **API Gateway HTTP API v2.0:** `TMviewHttpApi` (`$default` stage, `GET /search`, `GET /health`, throttling `ThrottlingRateLimit: 1`, `ThrottlingBurstLimit: 2`).
+- **IAM & Secrets Manager:** Least-privilege role grants only `logs:CreateLogStream`/`logs:PutLogEvents` on `/aws/lambda/claw-tmview-bridge-bridge` and `secretsmanager:GetSecretValue` on `arn:aws:secretsmanager:ap-southeast-2:262784809868:secret:claw-tmview/proxies-*`. `src/config.py` bounds `boto3` Secrets Manager calls (`connect_timeout=1.5`, `read_timeout=1.5`, `total_max_attempts=1`, `mode="standard"`) and caches in memory on warm containers.
+- **Deadline-Aware Timeout Handling:** `HTTP_TOTAL_BUDGET_SECONDS=24.0` (capped further by `context.get_remaining_time_in_millis() - 2.0s`) clamps per-attempt HTTP timeouts (`2.0s` connect, `4.5s` read) and skips retries when remaining time is insufficient, staying cleanly below API Gateway's `30s` integration limit.
+- **Verified Live Evidence (2026-12-08 UTC):**
+  - `/health`: rotated `45.38.107.97` -> `198.23.243.226` (`200`).
+  - `/search?q=nike&page=1`: `total_results=16008`, `count=30`, `egress_ip="45.38.107.97"`, `fetched_live_at="2026-12-08T06:53:02.113555+00:00"`, ST13 `CR500002002000163` .. `AU500000000503360`.
+  - `/search?q=nike&page=2`: `total_results=16008`, `count=30`, `egress_ip="198.23.243.226"`, `fetched_live_at="2026-12-08T06:53:08.472802+00:00"`, ST13 `AR500000001905325` .. `NZ500000000277855` (`0` ST13 overlap).
+  - `400` validation (`/search`, `/search?q=nike&page=0`) and `404` unknown route (`/unknown`) verified.
+  - **CloudWatch Logs (`/aws/lambda/claw-tmview-bridge-bridge`, 14-day retention):** Cold-start `Init Duration: 315.14 ms`, `Max Memory Used: 92 MB`, warm `/health` `1134.01 ms`, `/search` `3073–3581 ms`, audited clean with zero credentials, raw queries, or applicant PII.
+- **Process-Local Limitation:** Round-robin proxy rotation (`_PROXY_MANAGER_CACHE`) in AWS Lambda is process-local per warm execution environment; cold starts reset the index and concurrent Lambda instances do not coordinate rotation or rate limits globally. See [docs/deployment.md](file:///c:/Users/dhruv/MYPROJECTS/TMview/docs/deployment.md) for cleanup commands.
 
 ---
 

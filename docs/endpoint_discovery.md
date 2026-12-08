@@ -3,7 +3,7 @@
 **Target Website:** `https://www.tmdn.org/tmview/`  
 **Upstream Contract Status:** `BROWSER VERIFIED` & `PYTHON VERIFIED`  
 **Proxy & Rotation Status:** `PROXY VERIFIED` (two Webshare datacenter proxies, round-robin verified live)  
-**Cloud Deployment Status:** `CLOUD VERIFIED` on Render (`https://tmview-live-data-bridge-e9rf.onrender.com`); AWS deployment `BLOCKED BY ACCOUNT ACTIVATION`
+**Cloud Deployment Status:** Original assessment deployment `CLOUD VERIFIED` on Render (`https://tmview-live-data-bridge-e9rf.onrender.com`, 2026-12-02); additional post-assessment AWS Lambda + API Gateway deployment `CLOUD VERIFIED` (`https://m095jc12af.execute-api.ap-southeast-2.amazonaws.com`, 2026-12-08)
 
 ---
 
@@ -128,8 +128,8 @@ Executed via `lambda_handler` (`GET /search?q=nike` and `GET /search?q=nike&page
 | Component | Status | Notes |
 |---|---|---|
 | Target search endpoint, payloads, pagination & schema | **BROWSER VERIFIED** | Verified via Chrome DevTools capture |
-| Adapter, proxy manager, `/health`, Lambda & FastAPI wrappers | **OFFLINE TESTED** | 90 mocked `pytest` tests passing |
+| Adapter, proxy manager, `/health`, Lambda & FastAPI wrappers | **OFFLINE TESTED** | 91 mocked `pytest` tests passing |
 | Live Python TMview search, field mapping & pagination | **PYTHON VERIFIED** | Verified live for `"nike"` pages 1 & 2 |
 | Live proxy routing, paired egress & round-robin rotation | **PROXY VERIFIED** | Verified live across `45.38.107.97` & `198.23.243.226` |
-| Render cloud endpoints (`/livez`, `/health`, `/search` p1 & p2) | **CLOUD VERIFIED** | Verified on `https://tmview-live-data-bridge-e9rf.onrender.com` from user-captured responses |
-| AWS Lambda + API Gateway HTTP API v2.0 deployment | **BLOCKED BY ACCOUNT ACTIVATION** | `SubscriptionRequiredException` / `OptInRequired` on AWS account |
+| Render cloud endpoints (original assessment, 2026-12-02) | **CLOUD VERIFIED** | Verified on `https://tmview-live-data-bridge-e9rf.onrender.com` |
+| AWS Lambda + API Gateway (post-assessment, 2026-12-08) | **CLOUD VERIFIED** | Deployed `claw-tmview-bridge` in `ap-southeast-2` (`https://m095jc12af.execute-api.ap-southeast-2.amazonaws.com`) |

@@ -127,6 +127,16 @@ def handle_request(
         active_config = config or AppConfig.from_env()
         _configure_logging(active_config.log_level)
 
+        deadline = started_at + active_config.total_budget_seconds
+        get_remaining_ms = getattr(context, "get_remaining_time_in_millis", None)
+        if callable(get_remaining_ms):
+            try:
+                remaining_s = float(get_remaining_ms()) / 1000.0
+                if remaining_s > 2.0:
+                    deadline = min(deadline, time.monotonic() + remaining_s - 2.0)
+            except (TypeError, ValueError):
+                pass
+
         active_client = http_client or HttpClient(
             connect_timeout=active_config.connect_timeout,
             read_timeout=active_config.read_timeout,
@@ -138,7 +148,10 @@ def handle_request(
             active_proxy_manager = proxy_manager or _get_proxy_manager(active_config)
             route = active_proxy_manager.select_route()
             egress_ip = fetch_egress_ip(
-                active_client, active_config.ip_echo_url, route
+                active_client,
+                active_config.ip_echo_url,
+                route,
+                deadline_monotonic=deadline,
             )
             duration_ms = round((time.monotonic() - started_at) * 1000, 1)
             logger.info(
@@ -160,17 +173,28 @@ def handle_request(
 
         active_proxy_manager = proxy_manager or _get_proxy_manager(active_config)
         route = active_proxy_manager.select_route()
-        active_adapter = adapter or TMviewAdapter(
-            config=active_config,
-            http_client=active_client,
-        )
-        search_result = active_adapter.search(
-            cleaned_query,
-            validated_page,
-            proxy_url=route.url,
-        )
+        if adapter is not None:
+            search_result = adapter.search(
+                cleaned_query,
+                validated_page,
+                proxy_url=route.url,
+            )
+        else:
+            active_adapter = TMviewAdapter(
+                config=active_config,
+                http_client=active_client,
+            )
+            search_result = active_adapter.search(
+                cleaned_query,
+                validated_page,
+                proxy_url=route.url,
+                deadline_monotonic=deadline,
+            )
         egress_ip = fetch_egress_ip(
-            active_client, active_config.ip_echo_url, route
+            active_client,
+            active_config.ip_echo_url,
+            route,
+            deadline_monotonic=deadline,
         )
         final_result = replace(search_result, egress_ip=egress_ip)
         duration_ms = round((time.monotonic() - started_at) * 1000, 1)

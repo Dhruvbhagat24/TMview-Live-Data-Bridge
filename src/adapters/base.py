@@ -20,5 +20,6 @@ class TrademarkSearchAdapter(ABC):
         *,
         proxy_url: str | None = None,
         egress_ip: str = "",
+        deadline_monotonic: float | None = None,
     ) -> SearchResponse:
         """Execute a live trademark search and return normalized results."""
